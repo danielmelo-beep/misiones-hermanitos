@@ -278,6 +278,7 @@
     <div id="animo-entry"></div>
     <div id="notif-entry"></div>
     <div id="horario-entry"></div>
+    <div id="mates-entry"></div>
 
     <div class="section-h" style="--c:var(--lime)">// Misiones de hoy</div>
     <div class="missions" id="missions"></div>
@@ -343,6 +344,13 @@
     <div class="section-h" style="--c:var(--violet)">🎓 Ruta del Tercero</div>
     <div id="est-body"></div>
     <div style="text-align:center;margin-top:18px"><button class="btn ghost" id="est-back">← Volver a misiones</button></div>
+  </section>
+
+  <!-- PANTALLA: Misión Mates (plan intensivo de matemáticas) -->
+  <section id="v-mates" class="hidden">
+    <div class="section-h" style="--c:var(--lime)">🧮 Misión Mates</div>
+    <div id="mates-body"></div>
+    <div style="text-align:center;margin-top:18px"><button class="btn ghost" id="mates-back">← Volver a misiones</button></div>
   </section>
 
   <section id="v-mascota" class="hidden"><div id="mascota-body"></div></section>
@@ -533,7 +541,7 @@ function saludo(){ const h = new Date().getHours(); return h < 12 ? 'BUENOS DÍA
 /* ============ PANTALLA: SELECCIÓN ============ */
 function renderPick(){
   const C = 213.6;
-  $('#pick-grid').innerHTML = state.ninos.map(n => {
+  $('#pick-grid').innerHTML = (typeof accesoVisibles === 'function' ? accesoVisibles(state.ninos) : state.ninos).map(n => {
     const r = state.resumen.get(n.id) || { xp: 0, racha: 0, hoy: 0 };
     const nivel = Math.floor(r.xp / LEVEL_XP) + 1;
     const dash = (C * (1 - (r.xp % LEVEL_XP) / LEVEL_XP)).toFixed(1);
@@ -555,7 +563,7 @@ function renderPick(){
       ${CHEV(n.color)}
     </button>`;
   }).join('');
-  document.querySelectorAll('.hero').forEach(el => el.onclick = () => entrar(el.dataset.id));
+  document.querySelectorAll('.hero').forEach(el => el.onclick = () => (typeof accesoEntrar === 'function' ? accesoEntrar : entrar)(el.dataset.id));
 }
 
 async function entrar(id){
@@ -604,6 +612,7 @@ function renderPlay(){
     try { await loadResumen(); } catch(e){ console.error(e); }
     renderPick();
   };
+  if (typeof accAmarrado === 'function' && accAmarrado()) $('#switch').classList.add('hidden');   // celular de un solo niño
   setTimeout(()=>{ const f=document.querySelector('.xpfill'); if(f) f.style.width = enNivel+'%'; }, 60);
 
   $('#carta').innerHTML = `
@@ -644,6 +653,7 @@ function renderPlay(){
   const stats = { total: state.completados.length, racha, nivel, porMision, noches: (typeof nochesPerfectas === 'function') ? nochesPerfectas(state.completados).length : 0 };
   renderGaitEntry();
   renderEstudioEntry();
+  if (typeof renderMatesEntry === 'function') renderMatesEntry();
   if (typeof renderLabEntry === 'function') renderLabEntry();
   if (typeof renderEnglishEntry === 'function') renderEnglishEntry();
   if (typeof renderArteEntry === 'function') renderArteEntry();
@@ -1166,6 +1176,9 @@ async function renderPanel(){
   const retoHtml = (typeof renderPanelReto === 'function') ? await renderPanelReto() : '';
   const mundoHtml = (typeof renderPanelMundo === 'function') ? await renderPanelMundo() : '';
   const acadHtml = (typeof renderPanelAcademia === 'function') ? await renderPanelAcademia() : '';
+  const matesHtml = (typeof renderPanelMates === 'function') ? await renderPanelMates() : '';
+  const usoHtml = (typeof renderPanelUso === 'function') ? await renderPanelUso() : '';
+  const accesoHtml = (typeof renderPanelAcceso === 'function') ? await renderPanelAcceso() : '';
   let ayudaHtml = '';
   try {
     const { data: ay, error: eAy } = await sb.rpc('ver_ayudas', { p_pin: state.pin });
@@ -1178,11 +1191,14 @@ async function renderPanel(){
       <button class="btn ghost" id="panel-exit">Salir</button>
     </div>
     ${cards}
+    ${usoHtml}
+    ${matesHtml}
     ${mundoHtml}
     ${acadHtml}
     ${seguimientoHtml}
     ${nocheHtml}
     ${retoHtml}
+    <div id="panel-acceso">${accesoHtml}</div>
     <div id="panel-push"></div>
     <div id="panel-capsula"></div>
     ${ayudaHtml}
@@ -1200,12 +1216,13 @@ async function renderPanel(){
   renderPanelPush();
   if (typeof panelMundoEventos === 'function') panelMundoEventos();
   if (typeof panelAcademiaEventos === 'function') panelAcademiaEventos();
+  if (typeof panelAccesoEventos === 'function') panelAccesoEventos();
   $('#panel-exit').onclick = () => { show('v-pick'); renderPick(); $('#panel-gate').classList.remove('hidden'); $('#panel-body').classList.add('hidden'); $('#pin').value=''; state.pin=null; };
 }
 
 /* ============ ARRANQUE ============ */
 (async function init(){
-  $('#footer').innerHTML = 'Hecho con amor para Frank y Valentina<br>versión 21 · Misiones OS · Academia<br><a href="#panel" id="link-panel" style="color:var(--dim);font-size:11px;text-decoration:none;display:inline-block;margin-top:8px;padding:6px 10px">🔒 Panel de Daniel</a>';
+  $('#footer').innerHTML = 'Hecho con amor para Frank y Valentina<br>versión 22 · Misiones OS · Academia<br><a href="#panel" id="link-panel" style="color:var(--dim);font-size:11px;text-decoration:none;display:inline-block;margin-top:8px;padding:6px 10px">🔒 Panel de Daniel</a>';
   $('#link-panel').onclick = (e) => { e.preventDefault(); history.replaceState(null,'','#panel'); show('v-panel'); };
   if (location.hash === '#panel'){ show('v-panel'); }
   else show('v-pick');
@@ -1213,6 +1230,11 @@ async function renderPanel(){
     await loadBase();
     try { await loadResumen(); } catch(e){ console.error(e); }   // si falla, igual se puede jugar
     renderPick();
+    // Celular amarrado a un niño: entra directo a sus misiones
+    if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));   // espera a que carguen los demás módulos
+    renderPick();
+    const mio = (typeof accAmarrado === 'function') ? accAmarrado() : '';
+    if (mio && location.hash !== '#panel' && state.ninos.some(n => n.id === mio)) await entrar(mio);
   } catch(e){
     console.error(e);
     $('#pick-grid').innerHTML = '<p style="color:var(--pink);font-weight:600">No pude conectar con la base. Revisa tu internet e intenta de nuevo.</p>';
@@ -1238,5 +1260,8 @@ async function renderPanel(){
 <script src="clases.js"></script>
 <script src="cumple.js"></script>
 <script src="capsula.js"></script>
+<script src="mates.js"></script>
+<script src="acceso.js"></script>
+<script src="uso.js"></script>
 </body>
 </html>

@@ -479,7 +479,7 @@ async function mundoAlEntrar(){
 
 /* ---------- guardar en la nube lo que antes vivía solo en el celular ---------- */
 // Compañero, preferencias, álbum, récords y fichas: se copian a la tabla estado_app y se recuperan al entrar.
-const NUBE_PREFIJOS = ['mascota_', 'mundo_', 'album_', 'juegos_', 'fichas_', 'ac_juego_'];
+const NUBE_PREFIJOS = ['mascota_', 'mundo_', 'album_', 'juegos_', 'fichas_', 'ac_juego_', 'mates_'];
 const NUBE = { cola: new Map(), t: null, bajando: false };
 const nubeClave = (k) => state.nino && NUBE_PREFIJOS.some(p => k.startsWith(p)) && k.includes(state.nino.id);
 (function(){
