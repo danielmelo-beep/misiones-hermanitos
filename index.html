@@ -279,6 +279,7 @@
     <div id="notif-entry"></div>
     <div id="horario-entry"></div>
     <div id="mates-entry"></div>
+    <div id="aventuras-entry"></div>
 
     <div class="section-h" style="--c:var(--lime)">// Misiones de hoy</div>
     <div class="missions" id="missions"></div>
@@ -358,6 +359,12 @@
   <section id="v-album" class="hidden"><div id="album-body"></div></section>
   <section id="v-tienda" class="hidden"><div id="tienda-body"></div></section>
   <section id="v-academia" class="hidden"><div id="academia-body"></div></section>
+
+  <!-- PANTALLA: aventuras de la semana (premio, reto creativo, mini-clases en video, dúo) -->
+  <section id="v-aventuras" class="hidden">
+    <div id="aventuras-body"></div>
+    <div style="text-align:center;margin-top:18px"><button class="btn ghost" id="aventuras-back">← Volver a misiones</button></div>
+  </section>
 
   <!-- PANTALLA: centro de mando (Daniel) -->
   <section id="v-panel" class="hidden">
@@ -521,7 +528,7 @@ function calcRacha(rows){
   while (dias.has(d.toLocaleDateString('en-CA'))) { n++; d.setDate(d.getDate()-1); }
   return n;
 }
-const xpTotal = () => calcXp(state.completados);
+const xpTotal = () => calcXp(state.completados) + (state.bonosXp || 0);   // bonos: retos, mini-clases y dúo (aventuras.js)
 const INSIGNIAS = [
   { id:'primera', icon:'🥇', nombre:'Primera Misión', cond: s => s.total >= 1 },
   { id:'racha3',  icon:'🔥', nombre:'Racha x3', cond: s => s.racha >= 3 },
@@ -568,6 +575,7 @@ function renderPick(){
 
 async function entrar(id){
   state.nino = state.ninos.find(n => n.id === id);
+  state.bonosXp = 0; if (typeof AV === 'object') AV.nino = null;   // los bonos se recargan por niño (aventuras.js)
   try { await Promise.all([loadCompletados(id), (typeof mundoAlEntrar === 'function' ? mundoAlEntrar() : null)]); }
   catch(e){ console.error(e); toast('No pude cargar tus misiones. Revisa tu internet.', true); return; }
   show('v-play'); renderPlay();
@@ -654,6 +662,7 @@ function renderPlay(){
   renderGaitEntry();
   renderEstudioEntry();
   if (typeof renderMatesEntry === 'function') renderMatesEntry();
+  if (typeof renderAventurasEntry === 'function') renderAventurasEntry();
   if (typeof renderLabEntry === 'function') renderLabEntry();
   if (typeof renderEnglishEntry === 'function') renderEnglishEntry();
   if (typeof renderArteEntry === 'function') renderArteEntry();
@@ -1179,6 +1188,7 @@ async function renderPanel(){
   const matesHtml = (typeof renderPanelMates === 'function') ? await renderPanelMates() : '';
   const usoHtml = (typeof renderPanelUso === 'function') ? await renderPanelUso() : '';
   const accesoHtml = (typeof renderPanelAcceso === 'function') ? await renderPanelAcceso() : '';
+  const avHtml = (typeof renderPanelAventuras === 'function') ? await renderPanelAventuras() : '';
   let ayudaHtml = '';
   try {
     const { data: ay, error: eAy } = await sb.rpc('ver_ayudas', { p_pin: state.pin });
@@ -1191,6 +1201,7 @@ async function renderPanel(){
       <button class="btn ghost" id="panel-exit">Salir</button>
     </div>
     ${cards}
+    ${avHtml}
     ${usoHtml}
     ${matesHtml}
     ${mundoHtml}
@@ -1217,12 +1228,13 @@ async function renderPanel(){
   if (typeof panelMundoEventos === 'function') panelMundoEventos();
   if (typeof panelAcademiaEventos === 'function') panelAcademiaEventos();
   if (typeof panelAccesoEventos === 'function') panelAccesoEventos();
+  if (typeof panelAventurasEventos === 'function') panelAventurasEventos();
   $('#panel-exit').onclick = () => { show('v-pick'); renderPick(); $('#panel-gate').classList.remove('hidden'); $('#panel-body').classList.add('hidden'); $('#pin').value=''; state.pin=null; };
 }
 
 /* ============ ARRANQUE ============ */
 (async function init(){
-  $('#footer').innerHTML = 'Hecho con amor para Frank y Valentina<br>versión 22 · Misiones OS · Academia<br><a href="#panel" id="link-panel" style="color:var(--dim);font-size:11px;text-decoration:none;display:inline-block;margin-top:8px;padding:6px 10px">🔒 Panel de Daniel</a>';
+  $('#footer').innerHTML = 'Hecho con amor para Frank y Valentina<br>versión 23 · Misiones OS · Aventuras<br><a href="#panel" id="link-panel" style="color:var(--dim);font-size:11px;text-decoration:none;display:inline-block;margin-top:8px;padding:6px 10px">🔒 Panel de Daniel</a>';
   $('#link-panel').onclick = (e) => { e.preventDefault(); history.replaceState(null,'','#panel'); show('v-panel'); };
   if (location.hash === '#panel'){ show('v-panel'); }
   else show('v-pick');
@@ -1263,5 +1275,6 @@ async function renderPanel(){
 <script src="mates.js"></script>
 <script src="acceso.js"></script>
 <script src="uso.js"></script>
+<script src="aventuras.js"></script>
 </body>
 </html>

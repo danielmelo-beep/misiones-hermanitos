@@ -76,3 +76,13 @@ Los niños entran sin contraseña, por eso la base solo les permite leer datos, 
 - **Expedición diaria**: con 2 misiones hechas, el compañero viaja 1 hora y vuelve con un **tesoro** (12 por niño, temas de Frank y de Valentina).
 - **Casita**: 8 fondos que se abren creciendo (y con 4 y 8 tesoros). Etapa nueva **Mítico** (3.500 XP).
 - Constantes al inicio del bloque v23 en `mascota.js`. Todo vive en `mascota_<id>` (se copia a `estado_app`); no hay tablas nuevas. Prueba: `node pruebas/mascota.js`.
+
+## v23 · Aventuras de la semana
+- `aventuras.js`: tarjeta "Aventuras de la semana" arriba de las misiones, con 4 partes:
+  - **Racha y premio**: Daniel escribe el premio real y los días (5, 7, 10 o 14) en el panel. Un día cuenta si el niño hace al menos la mitad de sus misiones. Al llegar a la meta lo reclama (`reclamar_premio`, verificado en el servidor) y Daniel lo marca como entregado.
+  - **Reto creativo semanal**: 2 opciones por semana (videojuegos para Frank, diseño y moda para Valentina). Se entrega con foto (`entregar_reto`) y Daniel da 1 a 3 estrellas desde el panel (`calificar_reto`, 30 monedas por estrella). El niño ve las estrellas y el comentario.
+  - **Mini-clases en video (en español)**: Frank "Crea tus videojuegos" (Scratch, 6 clases) y Valentina "Inglés con Mr. Pea" (6 clases). Video + quiz de 3 preguntas con "Léemelo"; con 2 buenas aprueba y gana 25 monedas. Se guarda en `progreso_estudio` como `video:<id>`.
+  - **Modo dúo**: 3 misiones por semana que solo se ganan si los dos marcan su parte (40 monedas a cada uno). Al otro le llega un aviso.
+- Las monedas extra van en la tabla `bonos` y se suman a `xpTotal()`.
+- Avisos push pendientes en `avisos_push` (rol `padre` o `nino`), los manda `enviar-recordatorios`.
+- SQL: `sql/v23-aventuras.sql` (solo aditivo).
