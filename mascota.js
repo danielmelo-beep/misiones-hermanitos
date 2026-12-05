@@ -23,6 +23,7 @@ const MS_ETAPAS = [
   { id: 'joven',      n: 'Joven',      min: 500,  s: 0.86 },
   { id: 'epico',      n: 'Épico',      min: 1000, s: 0.96 },
   { id: 'legendario', n: 'Legendario', min: 2000, s: 1.0 },
+  { id: 'mitico',     n: 'Mítico',     min: 3500, s: 1.0 },
 ];
 const MS_COLORES = [
   { id: 'color_cyan',     n: 'Cian neón',  hex: '#22E4FF' },
@@ -78,7 +79,7 @@ function msPendiente(){
 const msAzar = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 /* ---------- crecimiento ---------- */
-function msXp(d){
+function msXpMisiones(d){
   if (!d.nacida) return 0;
   const ini = new Date(d.nacida); ini.setHours(0, 0, 0, 0);       // cuenta desde el día en que nació
   return state.completados.reduce((a, c) => {
@@ -86,6 +87,11 @@ function msXp(d){
     const m = state.misiones.find(x => x.id === c.mision_id);
     return a + (m ? (m.xp || 0) : 0);
   }, 0);
+}
+/* crecimiento = XP de misiones + estudio (máx. 3 sesiones al día) + bonos de juegos, deseos y tesoros */
+function msXp(d){
+  if (!d.nacida) return 0;
+  return msXpMisiones(d) + msXpEstudio() + Math.max(0, Number(d.bonus) || 0);
 }
 function msEtapa(xp){ let e = MS_ETAPAS[0]; for (const x of MS_ETAPAS) if (xp >= x.min) e = x; return e; }
 const msEtapaIdx = (id) => Math.max(0, MS_ETAPAS.findIndex(x => x.id === id));
@@ -285,6 +291,8 @@ function msSVG(o){
   const estrella = (x, y, r, c) => `<path class="ms-tw" d="M${x} ${y - r} L${x + r * .3} ${y - r * .3} L${x + r} ${y} L${x + r * .3} ${y + r * .3} L${x} ${y + r} L${x - r * .3} ${y + r * .3} L${x - r} ${y} L${x - r * .3} ${y - r * .3} Z" fill="${c}"/>`;
   if (idx >= 2 || esp === 'hada') extras += estrella(30, 52, 8, '#FFE27A') + estrella(172, 70, 6, '#FFFFFF');
   if (idx >= 3) extras += estrella(176, 150, 7, '#8FE6FF') + estrella(22, 140, 5, '#FFB0D8');
+  if (idx >= 5) extras += `<g class="ms-ring2"><circle cx="100" cy="122" r="80" fill="none" stroke="url(#${id}g)" stroke-width="3" stroke-dasharray="10 8" opacity=".9"/></g>`
+    + estrella(16, 96, 6, '#B07CFF') + estrella(186, 104, 6, '#7CFF8A');
   if (idx >= 4) extras = `<g class="ms-ring"><circle cx="100" cy="122" r="92" fill="none" stroke="#FFE27A" stroke-width="2" stroke-dasharray="2 12" opacity=".8"/></g>` + extras + estrella(100, 14, 7, '#FFE27A');
 
   const sombra = `<ellipse cx="100" cy="184" rx="${Math.round(52 * s)}" ry="7" fill="#000" opacity=".28"/>`;
@@ -311,6 +319,7 @@ function msHuevoSVG(grietas, size){
 
 /* ---------- estilos ---------- */
 function msCSS(){
+  msCSSExtra();
   if (document.getElementById('ms-css')) return;
   const st = document.createElement('style'); st.id = 'ms-css';
   st.textContent = `
@@ -461,11 +470,11 @@ function renderMascotaEntry(){
       const evoluciono = msEtapaIdx(et.id) > msEtapaIdx(d.etapaVista || 'bebe');
       const linea = msFrase(d);
       box.innerHTML = `<button class="ms-entry" id="ms-open" aria-label="Ver a ${esc(d.nombre)}">
-        ${evoluciono ? '<span class="ms-badge ev">✨ ¡EVOLUCIONÓ!</span>' : snacks ? `<span class="ms-badge">🍪 ${snacks}</span>` : ''}
+        ${evoluciono ? '<span class="ms-badge ev">✨ ¡EVOLUCIONÓ!</span>' : msExpeLista(d) ? '<span class="ms-badge ev">🎁 ¡VOLVIÓ!</span>' : snacks ? `<span class="ms-badge">🍪 ${snacks}</span>` : msDeseoListo(d) ? '<span class="ms-badge ev">⭐ DESEO</span>' : ''}
         <span class="ms-mini">${msSVG(msOpcionesSVG(d, 96))}</span>
         <span><span class="ms-nm" style="display:block">${esc(d.nombre)}</span>
         <span class="ms-sub" style="display:block">${esc(et.n.toUpperCase())} · ${an.e} ${esc(an.n.toUpperCase())}</span>
-        <span class="ms-bub" style="display:block">${esc(evoluciono ? '¡Algo cambió en mí! Toca para verme 👀' : linea)}</span></span>
+        <span class="ms-bub" style="display:block">${esc(evoluciono ? '¡Algo cambió en mí! Toca para verme 👀' : msExpeLista(d) ? '¡Ya volví de mi expedición! Traje un tesoro 🎁' : linea)}</span></span>
       </button>`;
     }
     const b = document.getElementById('ms-open');
@@ -478,14 +487,16 @@ function openMascota(){
   msCSS();
   show('v-mascota');
   MS.paso = null;
+  if (MS.jugando) msJgParar();
   if (typeof profeContexto === 'function') profeContexto({
     titulo: 'Mi compañero',
-    explica: 'Tu compañero crece con las misiones que haces. Cada misión de hoy te da un snack para darle de comer. Si haces muchas misiones, evoluciona: bebé, pequeño, joven, épico y legendario.',
-    voz: 'Tu compañero crece con las misiones que haces. Cada misión de hoy te da un snack para darle de comer. Si haces muchas misiones, evoluciona.',
-    otra: 'Es como una mascota de videojuego: tú la cuidas cumpliendo tus misiones de verdad.',
-    pistas: ['Haz una misión y vuelve: tendrás un snack para darle.', 'En la tienda puedes comprar colores y accesorios para vestirlo.'],
+    explica: 'Tu compañero crece con tus misiones y con lo que estudias. Cada misión de hoy te da un snack. Cada clase o repaso te da partidas para jugar con él. Si cumples su deseo del día, crece más rápido. Cuando haces misiones, puedes mandarlo de expedición y trae un tesoro.',
+    voz: 'Tu compañero crece con tus misiones y con lo que estudias. Cada misión te da un snack. Cada clase te da partidas para jugar con él.',
+    otra: 'Es como una mascota de videojuego: tú la cuidas cumpliendo tus misiones de verdad y estudiando.',
+    pistas: ['Haz una misión y vuelve: tendrás un snack para darle.', 'Estudia una clase o un repaso: ganas 2 partidas de juegos con tu compañero.', 'Mira el deseo de hoy: si haces esa misión, tu compañero crece más.'],
   });
   msRender();
+  msCargarEstudio().then(() => { const v = document.getElementById('v-mascota'); if (v && !v.classList.contains('hidden') && !MS.jugando) msRender(); });
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -605,10 +616,14 @@ function msPrincipal(body, d){
   }).join('');
   const algoBloqueado = MS_COLORES.some(c => !msTiene(c.id)) || MS_ACC.some(a => !msTiene(a.id));
 
+  const fuera = msExpeFuera(d);
+  if (fuera) MS.linea = `Estoy de expedición en ${fuera.n} ${fuera.e}. Vuelvo a las ${msHora(d.expe.vuelve)}.`;
+  else if (msExpeLista(d)) MS.linea = '¡Ya volví! Traje algo en la mochila 🎒 Ábrela abajo.';
+  else if (msDeseoListo(d)) MS.linea = '¡Cumpliste mi deseo! Reclama tu premio abajo ⭐';
   body.innerHTML = `<div class="ms-wrap">
-    <div class="ms-hab">
+    <div class="ms-hab ${msFondoClase(d)}">${msFondoDeco(d)}
       <div class="ms-bubble" id="ms-bub">${esc(MS.linea)}</div><br>
-      <div class="ms-pet" id="ms-pet" role="button" tabindex="0" aria-label="Acariciar a ${esc(d.nombre)}">${msSVG(msOpcionesSVG(d, 230))}</div>
+      <div class="ms-pet" id="ms-pet" role="button" tabindex="0" aria-label="Acariciar a ${esc(d.nombre)}">${fuera ? msAwayHTML(fuera) : msSVG(msOpcionesSVG(d, 230))}</div>
       <div class="ms-title">${esc(d.nombre)}<small>${e.e} ${esc(e.n.toUpperCase())} · ETAPA ${esc(et.n.toUpperCase())}</small></div>
       <div style="text-align:left;margin:12px 4px 4px">
         <div style="display:flex;justify-content:space-between;font-family:var(--m);font-size:11px;color:var(--muted)">
@@ -626,7 +641,8 @@ function msPrincipal(body, d){
       <button class="ms-act" id="ms-caricia"><span>✋</span>Acariciar</button>
       <button class="ms-act" id="ms-jugar"><span>🎾</span>Jugar</button>
     </div>
-    <p style="color:var(--muted);font-size:13px;font-weight:500;margin-top:10px;text-align:center;line-height:1.4">Cada misión de hoy = 1 snack 🍪 · Las misiones también lo hacen crecer.</p>
+    <p style="color:var(--muted);font-size:13px;font-weight:500;margin-top:10px;text-align:center;line-height:1.4">Cada misión de hoy = 1 snack 🍪 · Misiones y clases lo hacen crecer.</p>
+    ${msSeccionesHTML(d, et)}
 
     <div class="ms-lbl">🎨 Color</div><div class="ms-grid">${colores}</div>
     <div class="ms-lbl">🧢 Accesorios</div><div class="ms-grid">${accs}</div>
@@ -696,6 +712,7 @@ function msPrincipal(body, d){
     nd.acc = nd.acc.includes(id) ? nd.acc.filter(x => x !== id) : nd.acc.concat(id);
     msGuardar(nd); msSon('pop'); msRender();
   });
+  msConectarSecciones(body, d, decir, pet, fuera);
   const t = $('#ms-tienda');
   if (t) t.onclick = () => { if (typeof openTienda === 'function') openTienda(); else toast('La tienda abre pronto 🛍️'); };
   $('#ms-renombrar').onclick = () => {
@@ -712,4 +729,503 @@ function msRefrescarStats(){
   const st = document.querySelectorAll('#mascota-body .ms-stat b');
   if (st.length >= 3){ st[1].textContent = '🍪 ' + msSnacks(d); st[2].textContent = '💖 ' + msCarino(d) + '/10'; }
   const c = $('#ms-comer'); if (c) c.classList.toggle('hot', msSnacks(d) > 0);
+}
+
+/* ============================================================
+   v23 · MÁS COSAS QUE HACER CON EL COMPAÑERO
+   • Estudiar lo alimenta: cada clase, repaso, reto o lección de hoy = +10 XP de crecimiento (máx. 3 al día)
+     y +2 partidas de juegos con él. Se lee de progreso_estudio (solo lectura).
+   • Deseo del día: una misión que el compañero quiere que hagas. Si la haces: +25 XP y +1 partida.
+   • 3 juegos (sin afán, botones grandes): Galletas de mates, Escondite e English con tu compañero.
+   • Expedición diaria: con 2 misiones hechas lo mandas 1 hora de viaje y vuelve con un tesoro.
+   • Colección de 12 tesoros por niño y 8 fondos para su casita (se desbloquean creciendo y con tesoros).
+   • Etapa nueva: Mítico (3.500 XP).
+   Todo se guarda en mascota_<id> (localStorage + estado_app). No crea tablas.
+   ============================================================ */
+
+const MS_NO_ESTUDIO = /^(animo:|juego:|noche:plan|noche:maleta|mascota:)/;   // lo demás en progreso_estudio cuenta como estudio
+const MS_EST_XP = 10, MS_EST_MAX = 3;
+const MS_DESEO_XP = 25, MS_JUEGO_XP = 10, MS_JUEGO_XP_DIA = 30;
+const MS_EXPE_MIN = 60, MS_EXPE_REQ = 2;
+
+const MS_DESTINOS = {
+  f: [ { id: 'nave',   n: 'la Estación Espacial', e: '🚀' }, { id: 'ciber', n: 'Ciudad Cíber',        e: '🌐' }, { id: 'volcan', n: 'el Volcán de Píxeles', e: '🌋' } ],
+  v: [ { id: 'castillo', n: 'el Castillo de Cristal', e: '🏰' }, { id: 'bosque', n: 'el Bosque Encantado', e: '🌳' }, { id: 'nubes', n: 'el Reino de las Nubes', e: '☁️' } ],
+};
+const MS_TESOROS = {
+  f: [
+    { id: 't_chip', e: '💾', n: 'Chip dorado' }, { id: 't_mando', e: '🎮', n: 'Control legendario' }, { id: 't_meteoro', e: '☄️', n: 'Meteorito' },
+    { id: 't_robot', e: '🤖', n: 'Mini robot' }, { id: 't_llave', e: '🗝️', n: 'Llave del servidor' }, { id: 't_planeta', e: '🪐', n: 'Planeta de bolsillo' },
+    { id: 't_rayo', e: '⚡', n: 'Rayo en frasco' }, { id: 't_lupa', e: '🔍', n: 'Lupa de detective' }, { id: 't_brujula', e: '🧭', n: 'Brújula galáctica' },
+    { id: 't_gema', e: '💎', n: 'Gema de poder' }, { id: 't_trofeo', e: '🏆', n: 'Trofeo del torneo' }, { id: 't_ovni', e: '🛸', n: 'Nave miniatura' },
+  ],
+  v: [
+    { id: 't_tiara', e: '👑', n: 'Tiara de estrellas' }, { id: 't_pincel', e: '🖌️', n: 'Pincel mágico' }, { id: 't_concha', e: '🐚', n: 'Concha de sirena' },
+    { id: 't_mariposa', e: '🦋', n: 'Mariposa de cristal' }, { id: 't_perla', e: '🫧', n: 'Perla de burbuja' }, { id: 't_rosa', e: '🌹', n: 'Rosa eterna' },
+    { id: 't_espejo', e: '🪞', n: 'Espejo encantado' }, { id: 't_zapato', e: '👠', n: 'Zapatilla de baile' }, { id: 't_paleta', e: '🎨', n: 'Paleta arcoíris' },
+    { id: 't_gema', e: '💎', n: 'Diamante rosado' }, { id: 't_cinta', e: '🎀', n: 'Cinta real' }, { id: 't_luna', e: '🌙', n: 'Luna de bolsillo' },
+  ],
+};
+const MS_FONDOS = [
+  { id: 'casa',     n: 'Mi cuarto',        e: '🛏️', etapa: 0, deco: [] },
+  { id: 'parque',   n: 'Parque',           e: '🌳', etapa: 1, deco: ['🌳', '🌼', '☁️', '🌷'] },
+  { id: 'playa',    n: 'Playa',            e: '🏖️', etapa: 2, deco: ['🌴', '🐚', '☀️', '🌊'] },
+  { id: 'espacio',  n: 'Espacio',          e: '🌌', etapa: 3, deco: ['🪐', '⭐', '🌙', '✨'] },
+  { id: 'castillo', n: 'Castillo',         e: '🏰', etapa: 4, deco: ['🏰', '🚩', '✨', '☁️'] },
+  { id: 'neon',     n: 'Ciudad neón',      e: '🌃', tesoros: 4, deco: ['🏙️', '💡', '🎶', '✨'] },
+  { id: 'cristal',  n: 'Jardín de cristal', e: '💎', tesoros: 8, deco: ['💎', '🌸', '🦋', '✨'] },
+  { id: 'cosmos',   n: 'Cosmos arcoíris',  e: '🌈', etapa: 5, deco: ['🌈', '🪐', '⭐', '💫'] },
+];
+const MS_WORDS = {
+  f: [ ['computer','💻','computador'], ['keyboard','⌨️','teclado'], ['mouse','🖱️','ratón'], ['game','🎮','juego'], ['robot','🤖','robot'],
+       ['rocket','🚀','cohete'], ['battery','🔋','batería'], ['phone','📱','celular'], ['dragon','🐉','dragón'], ['star','⭐','estrella'],
+       ['ball','⚽','balón'], ['car','🚗','carro'], ['dog','🐶','perro'], ['cat','🐱','gato'], ['apple','🍎','manzana'], ['sun','☀️','sol'],
+       ['book','📖','libro'], ['house','🏠','casa'] ],
+  v: [ ['crown','👑','corona'], ['dress','👗','vestido'], ['flower','🌸','flor'], ['heart','💖','corazón'], ['castle','🏰','castillo'],
+       ['unicorn','🦄','unicornio'], ['pencil','✏️','lápiz'], ['paint','🎨','pintura'], ['shoe','👠','zapato'], ['ring','💍','anillo'],
+       ['butterfly','🦋','mariposa'], ['star','⭐','estrella'], ['cat','🐱','gato'], ['dog','🐶','perro'], ['apple','🍎','manzana'],
+       ['sun','☀️','sol'], ['book','📖','libro'], ['house','🏠','casa'] ],
+};
+const msTema = () => msFrank() ? 'f' : 'v';
+const msRand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+function msMezcla(arr){ const a = arr.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function msSemilla(str){ let h = 2166136261; for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+const msHora = (iso) => { try { return new Date(iso).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }); } catch(e){ return ''; } };
+const msHablar = (t, lang, rate) => { try { if (typeof profeHablar === 'function') profeHablar(t, lang || 'es-CO', rate || 0.9); } catch(e){} };
+
+/* ---------- estudio (solo lectura de progreso_estudio) ---------- */
+function msEst(){
+  if (!state || !state.nino) return { porDia: {} };
+  if (MS.est && MS.est.nino === state.nino.id) return MS.est;
+  try { const c = JSON.parse(lsGet(`msest_${state.nino.id}`) || 'null'); if (c && c.porDia) return (MS.est = { nino: state.nino.id, porDia: c.porDia }); } catch(e){}
+  return { porDia: {} };
+}
+async function msCargarEstudio(){
+  try {
+    if (!state || !state.nino || typeof sb === 'undefined' || !sb) return;
+    const d = msLeer(); if (!d.nacida) return;
+    const id = state.nino.id;
+    const desde = new Date(d.nacida).toLocaleDateString('en-CA');
+    MS.estT = Date.now();
+    const { data, error } = await sb.from('progreso_estudio').select('leccion,fecha').eq('nino_id', id).gte('fecha', desde).limit(5000);
+    if (error) throw error;
+    if (!state.nino || state.nino.id !== id) return;
+    const porDia = {};
+    (Array.isArray(data) ? data : []).forEach(r => {
+      if (!r || !r.leccion || !r.fecha || MS_NO_ESTUDIO.test(String(r.leccion)) || r.fecha < desde) return;
+      porDia[r.fecha] = (porDia[r.fecha] || 0) + 1;
+    });
+    MS.est = { nino: id, porDia };
+    lsSet(`msest_${id}`, JSON.stringify({ porDia }));
+  } catch(e){ console.error(e); }
+}
+function msXpEstudio(){ const pd = msEst().porDia || {}; return Object.keys(pd).reduce((a, k) => a + Math.min(MS_EST_MAX, pd[k] || 0) * MS_EST_XP, 0); }
+const msEstudioHoy = () => (msEst().porDia || {})[hoy()] || 0;
+
+/* ---------- partidas y bonos ---------- */
+function msDeseoOk(d){ return !!(d.deseo && d.deseo.fecha === hoy() && d.deseo.ok); }
+function msPartidasGanadas(d){ return 1 + 2 * Math.min(MS_EST_MAX, msEstudioHoy()) + (msDeseoOk(d) ? 1 : 0); }
+function msPartidas(d){ const usadas = d.jd && d.jd.fecha === hoy() ? d.jd.n : 0; return Math.max(0, msPartidasGanadas(d) - usadas); }
+function msUsarPartida(){
+  const d = msLeer(); if (msPartidas(d) <= 0) return false;
+  if (!d.jd || d.jd.fecha !== hoy()) d.jd = { fecha: hoy(), n: 0 };
+  d.jd.n++; msGuardar(d); return true;
+}
+function msBonus(d, n){ d.bonus = Math.max(0, Number(d.bonus) || 0) + n; return n; }
+function msBonusJuego(d, n){
+  if (!d.bj || d.bj.fecha !== hoy()) d.bj = { fecha: hoy(), n: 0 };
+  const k = Math.max(0, Math.min(n, MS_JUEGO_XP_DIA - d.bj.n));
+  d.bj.n += k; return msBonus(d, k);
+}
+
+/* ---------- deseo del día ---------- */
+function msDeseoMision(){
+  try { const l = misionesHoy(); if (!l || !l.length) return null; return l[msSemilla(hoy() + state.nino.id) % l.length]; } catch(e){ return null; }
+}
+const msHecha = (m) => !!m && state.completados.some(c => c.mision_id === m.id && c.fecha === hoy());
+function msDeseoListo(d){ try { return !!d.nacida && !msDeseoOk(d) && msHecha(msDeseoMision()); } catch(e){ return false; } }
+
+/* ---------- expedición ---------- */
+function msExpeFuera(d){
+  if (!d.expe || !d.expe.vuelve || Date.now() >= Date.parse(d.expe.vuelve)) return null;
+  return MS_DESTINOS[msTema()].find(x => x.id === d.expe.dest) || MS_DESTINOS[msTema()][0];
+}
+function msExpeLista(d){ return !!(d && d.expe && d.expe.vuelve && Date.now() >= Date.parse(d.expe.vuelve)); }
+function msExpeFaltan(){ const t = msHoyTotal(); return Math.max(0, Math.min(MS_EXPE_REQ, t) - msHoyHechas()); }
+function msAwayHTML(dest){
+  return `<div class="ms-away"><div class="ms-away-e">${dest.e}</div><div class="ms-away-b">🎒</div></div>`;
+}
+
+/* ---------- fondos ---------- */
+function msFondoAbierto(f, d){
+  const xp = msXp(d), i = msEtapaIdx(msEtapa(xp).id);
+  if (f.tesoros) return (d.tesoros || []).length >= f.tesoros;
+  return i >= (f.etapa || 0);
+}
+function msFondoActual(d){ const f = MS_FONDOS.find(x => x.id === d.fondo); return f && msFondoAbierto(f, d) ? f : MS_FONDOS[0]; }
+function msFondoClase(d){ return 'ms-f-' + msFondoActual(d).id; }
+function msFondoDeco(d){
+  const f = msFondoActual(d); if (!f.deco.length) return '';
+  const pos = [['6%', '14%', 30], ['84%', '10%', 26], ['10%', '70%', 24], ['82%', '66%', 28]];
+  return `<div class="ms-deco" aria-hidden="true">${f.deco.map((e, k) => `<span style="left:${pos[k][0]};top:${pos[k][1]};font-size:${pos[k][2]}px">${e}</span>`).join('')}</div>`;
+}
+
+/* ---------- HTML de las secciones nuevas ---------- */
+function msSeccionesHTML(d, et){
+  const nombre = esc(d.nombre);
+  /* deseo */
+  const dm = msDeseoMision();
+  let deseo = '';
+  if (dm){
+    const ok = msDeseoOk(d), listo = !ok && msHecha(dm);
+    deseo = `<div class="ms-card ms-deseo ${listo ? 'listo' : ''} ${ok ? 'ok' : ''}">
+      <div class="ms-card-e">${ok ? '✅' : '⭐'}</div>
+      <div><b>Deseo de hoy</b><p>${ok ? `¡Deseo cumplido! ${nombre} creció +${MS_DESEO_XP} XP.` : `Quiero que hagas: <strong>${esc(dm.emoji || '')} ${esc(dm.nombre || '')}</strong>. Si lo haces, crezco +${MS_DESEO_XP} XP y ganas 1 partida.`}</p>
+      ${listo ? '<button class="btn" id="ms-deseo">⭐ Reclamar premio</button>' : ''}</div></div>`;
+  }
+  /* juegos */
+  const part = msPartidas(d), estH = msEstudioHoy();
+  const juegos = `<div class="ms-lbl">🎮 Juegos con ${nombre}</div>
+    <div class="ms-part"><b>🎟️ ${part}</b> ${part === 1 ? 'partida' : 'partidas'} hoy
+      <small>${estH >= MS_EST_MAX ? '📚 ¡Estudiaste un montón hoy!' : '📚 Estudia una clase o un repaso: +2 partidas'}</small></div>
+    <div class="ms-juegos">
+      <button class="ms-jg" data-jg="mates"><span>🍪</span><b>Galletas de mates</b><small>${esc(d.nombre)} te pide galletas. ¡Haz la cuenta!</small></button>
+      <button class="ms-jg" data-jg="escondite"><span>🙈</span><b>Escondite</b><small>Se esconde. Mira bien y encuéntralo.</small></button>
+      <button class="ms-jg" data-jg="english"><span>🗣️</span><b>English con ${nombre}</b><small>Escucha la palabra y toca el dibujo.</small></button>
+    </div>`;
+  /* expedición */
+  const fuera = msExpeFuera(d);
+  let expe;
+  if (fuera) expe = `<div class="ms-card"><div class="ms-card-e">${fuera.e}</div><div><b>De expedición</b><p>${nombre} está en ${esc(fuera.n)}. Vuelve a las <strong>${msHora(d.expe.vuelve)}</strong>.</p></div></div>`;
+  else if (msExpeLista(d)) expe = `<div class="ms-card listo"><div class="ms-card-e">🎒</div><div><b>¡Volvió de la expedición!</b><p>Trae algo en la mochila.</p><button class="btn" id="ms-mochila">🎁 Abrir la mochila</button></div></div>`;
+  else if (d.expeDia === hoy()) expe = `<div class="ms-card ok"><div class="ms-card-e">🗺️</div><div><b>Expedición de hoy lista</b><p>Mañana puede viajar otra vez.</p></div></div>`;
+  else {
+    const faltan = msExpeFaltan();
+    expe = faltan > 0 || msHoyTotal() === 0
+      ? `<div class="ms-card"><div class="ms-card-e">🔒</div><div><b>Expedición</b><p>${msHoyTotal() === 0 ? 'Hoy no hay misiones. Mañana puede viajar.' : `Haz ${faltan} ${faltan === 1 ? 'misión más' : 'misiones más'} y ${nombre} podrá ir de viaje a buscar un tesoro.`}</p></div></div>`
+      : `<div class="ms-card listo"><div class="ms-card-e">🗺️</div><div><b>¿A dónde viajamos?</b><p>Va 1 hora y vuelve con un tesoro.</p>
+          <div class="ms-dest">${MS_DESTINOS[msTema()].map(x => `<button class="ms-item" data-dest="${x.id}"><span class="ic">${x.e}</span>${esc(x.n.replace(/^(el|la) /, ''))}</button>`).join('')}</div></div></div>`;
+  }
+  /* tesoros */
+  const tes = MS_TESOROS[msTema()], mios = new Set(d.tesoros || []);
+  const tesoros = `<div class="ms-lbl">💎 Tesoros · ${tes.filter(t => mios.has(t.id)).length}/${tes.length}</div>
+    <div class="ms-grid ms-tes">${tes.map(t => mios.has(t.id)
+      ? `<div class="ms-item on"><span class="ic">${t.e}</span>${esc(t.n)}</div>`
+      : `<div class="ms-item lock"><span class="ic">❔</span>???</div>`).join('')}</div>`;
+  /* fondos */
+  const actual = msFondoActual(d).id;
+  const fondos = `<div class="ms-lbl">🏡 Casita de ${nombre}</div>
+    <div class="ms-grid">${MS_FONDOS.map(f => {
+      const ab = msFondoAbierto(f, d);
+      const req = f.tesoros ? `${f.tesoros} tesoros` : (MS_ETAPAS[f.etapa] || {}).n;
+      return `<button class="ms-item ${f.id === actual ? 'on' : ''} ${ab ? '' : 'lock'}" data-fondo="${f.id}" ${ab ? '' : `data-req="${esc(req)}"`}>
+        <span class="ic">${f.e}</span>${esc(f.n)}${ab ? '' : `<small class="ms-req">${esc(req)}</small>`}</button>`;
+    }).join('')}</div>`;
+  return deseo + juegos + `<div class="ms-lbl">🗺️ Expedición</div>` + expe + fondos + tesoros;
+}
+
+function msConectarSecciones(body, d, decir, pet, fuera){
+  if (fuera){
+    const msg = () => { msSon('pop'); decir(`${d.nombre} está en ${fuera.n} ${fuera.e}. Vuelve a las ${msHora(d.expe.vuelve)}.`); };
+    pet.onclick = msg; const c = $('#ms-caricia'), j = $('#ms-jugar'); if (c) c.onclick = msg; if (j) j.onclick = msg;
+  }
+  const bd = $('#ms-deseo');
+  if (bd) bd.onclick = () => {
+    const nd = msLeer(); if (msDeseoOk(nd)) return;
+    nd.deseo = { fecha: hoy(), ok: true }; msBonus(nd, MS_DESEO_XP); msSumarCarino(nd, 2); msGuardar(nd);
+    try { if (typeof lanzarConfetti === 'function') lanzarConfetti(state.nino.color); } catch(e){}
+    msSon('nivel'); msVib([40, 30, 80]); toast(`⭐ ¡Deseo cumplido! +${MS_DESEO_XP} XP para ${nd.nombre}`);
+    msRender(); if (typeof renderMascotaEntry === 'function') renderMascotaEntry();
+  };
+  body.querySelectorAll('[data-jg]').forEach(b => b.onclick = () => {
+    if (fuera){ msSon('mal'); toast(`${d.nombre} está de expedición. Juega cuando vuelva 🎒`); return; }
+    if (msPartidas(msLeer()) <= 0){ msSon('mal'); toast('No tienes partidas. Estudia una clase o un repaso: +2 🎟️', true); return; }
+    msJugar(b.dataset.jg);
+  });
+  body.querySelectorAll('[data-dest]').forEach(b => b.onclick = () => {
+    const nd = msLeer(); if (nd.expe || nd.expeDia === hoy() || msExpeFaltan() > 0) return;
+    const sale = new Date();
+    nd.expe = { dest: b.dataset.dest, sale: sale.toISOString(), vuelve: new Date(sale.getTime() + MS_EXPE_MIN * 60000).toISOString() };
+    nd.expeDia = hoy(); msGuardar(nd);
+    msSon('ok'); msVib([30, 30, 30]);
+    const dest = MS_DESTINOS[msTema()].find(x => x.id === nd.expe.dest);
+    toast(`🎒 ¡${nd.nombre} salió hacia ${dest ? dest.n : 'su aventura'}! Vuelve en 1 hora.`);
+    msRender(); if (typeof renderMascotaEntry === 'function') renderMascotaEntry();
+  });
+  const mo = $('#ms-mochila');
+  if (mo) mo.onclick = () => msAbrirMochila(body);
+  body.querySelectorAll('[data-fondo]').forEach(b => b.onclick = () => {
+    if (b.dataset.req){ msSon('mal'); toast(`Se abre con: ${b.dataset.req} 🔒`); return; }
+    const nd = msLeer(); nd.fondo = b.dataset.fondo; msGuardar(nd); msSon('pop'); msRender();
+  });
+}
+
+function msAbrirMochila(body){
+  const nd = msLeer(); if (!msExpeLista(nd)) return;
+  const tes = MS_TESOROS[msTema()], mios = new Set(nd.tesoros || []);
+  const nuevos = tes.filter(t => !mios.has(t.id));
+  const t = nuevos.length ? msAzar(nuevos) : null;
+  if (t) nd.tesoros = (nd.tesoros || []).concat(t.id);
+  const xp = msBonus(nd, t ? 10 : 30);
+  nd.expe = null; msSumarCarino(nd, 2); msGuardar(nd);
+  const total = (nd.tesoros || []).length;
+  const fondoNuevo = MS_FONDOS.find(f => f.tesoros && f.tesoros === total);
+  body.innerHTML = `<div class="ms-wrap"><div class="ms-hab ${msFondoClase(nd)}">
+    <div class="ms-bubble">${t ? '¡Mira lo que encontré! 🤩' : '¡Ya tienes todos los tesoros! Te traje energía extra ⚡'}</div><br>
+    <div class="ms-pet ms-pop" id="ms-pet"><div class="ms-tesoro">${t ? t.e : '⚡'}</div></div>
+    <div class="ms-title">${t ? esc(t.n) : 'Energía extra'}<small>TESORO ${t ? total + ' DE ' + tes.length : 'COMPLETO'} · +${xp} XP</small></div>
+    ${fondoNuevo ? `<p class="ms-nota">🏡 ¡Desbloqueaste un fondo nuevo: ${esc(fondoNuevo.n)}!</p>` : ''}
+    <div class="ms-row"><button class="btn" id="ms-ok">¡Genial! ›</button></div></div></div>`;
+  try { if (typeof lanzarConfetti === 'function') lanzarConfetti(state.nino.color); } catch(e){}
+  msSon('nivel'); msVib([60, 40, 60]); msParticulas($('#ms-pet'), ['✨', '⭐', '💎'], 8);
+  $('#ms-ok').onclick = () => { msRender(); if (typeof renderMascotaEntry === 'function') renderMascotaEntry(); };
+}
+
+/* ---------- juegos ---------- */
+function msJugar(id){
+  if (!msUsarPartida()) return;
+  MS.jugando = id; MS.jgTimers = [];
+  msSon('abrir');
+  ({ mates: msJgMates, escondite: msJgEscondite, english: msJgEnglish })[id]();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function msJgParar(){ (MS.jgTimers || []).forEach(clearTimeout); MS.jgTimers = []; MS.jugando = null; try { if (typeof profeParar === 'function') profeParar(); } catch(e){} }
+const msJgT = (fn, ms) => { const t = setTimeout(() => { if (MS.jugando && document.getElementById('ms-jg-zona')) fn(); }, ms); (MS.jgTimers = MS.jgTimers || []).push(t); return t; };
+function msJgMarco(titulo, inner){
+  const d = msLeer();
+  const body = document.getElementById('mascota-body');
+  body.innerHTML = `<div class="ms-wrap ms-jgw">
+    <div class="ms-jg-top"><span class="ms-jg-mini">${msSVG(msOpcionesSVG(d, 64))}</span><div><b>${esc(titulo)}</b><small id="ms-jg-prog"></small></div>
+      <button class="btn ghost" id="ms-jg-salir">Salir</button></div>
+    <div class="ms-bubble ms-jg-bub" id="ms-jg-bub"></div>
+    <div id="ms-jg-zona">${inner || ''}</div></div>`;
+  $('#ms-jg-salir').onclick = () => { msJgParar(); msRender(); };
+  return body;
+}
+const msJgDecir = (t) => { const b = $('#ms-jg-bub'); if (b) b.textContent = t; };
+const msJgProg = (t) => { const b = $('#ms-jg-prog'); if (b) b.textContent = t; };
+function msJgFin(ok, total, meta, nombreJuego){
+  const nd = msLeer();
+  const gano = ok >= meta;
+  const xp = msBonusJuego(nd, gano ? MS_JUEGO_XP : 3);
+  msSumarCarino(nd, gano ? 2 : 1);
+  nd.ganadas = (Number(nd.ganadas) || 0) + (gano ? 1 : 0);
+  if (!nd.records) nd.records = {};
+  nd.records[MS.jugando] = Math.max(nd.records[MS.jugando] || 0, ok);
+  msGuardar(nd);
+  const quedan = msPartidas(nd);
+  const zona = $('#ms-jg-zona');
+  msJgDecir(gano ? msAzar(['¡Lo logramos! Eres un crack 🏆', '¡Qué equipo tan bueno! 🙌', '¡Ganamos! Me siento más fuerte 💪']) : msAzar(['¡Casi! Lo importante es practicar 💛', 'Buen intento. La próxima nos sale 💪']));
+  if (zona) zona.innerHTML = `<div class="ms-fin">
+    <div class="ms-fin-e">${gano ? '🏆' : '💛'}</div>
+    <div class="ms-title">${ok} de ${total}<small>${esc(nombreJuego.toUpperCase())} · ${xp ? `+${xp} XP DE CRECIMIENTO` : 'HOY YA GANÓ EL MÁXIMO DE XP EN JUEGOS'}</small></div>
+    <div class="ms-row"><button class="btn ghost" id="ms-jg-volver">Volver</button>${quedan > 0 ? `<button class="btn" id="ms-jg-otra">Otra vez (🎟️ ${quedan})</button>` : ''}</div>
+    ${quedan > 0 ? '' : '<p class="ms-nota">Sin partidas. Estudia una clase o un repaso y ganas 2 más 📚</p>'}</div>`;
+  if (gano){ try { if (typeof lanzarConfetti === 'function') lanzarConfetti(state.nino.color); } catch(e){} msSon('nivel'); msVib([40, 30, 80]); }
+  else msSon('ok');
+  const id = MS.jugando;
+  $('#ms-jg-volver').onclick = () => { msJgParar(); msRender(); if (typeof renderMascotaEntry === 'function') renderMascotaEntry(); };
+  const o = $('#ms-jg-otra'); if (o) o.onclick = () => { msJgParar(); msJugar(id); };
+}
+function msOpciones(r, delta){
+  const s = new Set([r]); let k = 0;
+  while (s.size < 3 && k++ < 50){ const v = r + (Math.random() < .5 ? -1 : 1) * msRand(1, delta); if (v >= 0) s.add(v); }
+  while (s.size < 3) s.add(r + s.size * 2);
+  return msMezcla([...s]);
+}
+
+/* 1 · Galletas de mates (cuentas de tercero, sin tiempo) */
+function msPreguntaMates(){
+  const t = msRand(0, 2);
+  if (t === 0){ const a = msRand(2, 6), b = msRand(2, 9); return { q: `Quiero ${a} bolsas con ${b} galletas cada una. ¿Cuántas galletas son?`, r: a * b, op: `${a} × ${b}`, grupos: [a, b] }; }
+  if (t === 1){ const a = msRand(12, 48), b = msRand(5, 30); return { q: `Tengo ${a} galletas y tú me das ${b}. ¿Cuántas tengo ahora?`, r: a + b, op: `${a} + ${b}`, pista: `Suma primero las decenas y luego las unidades.` }; }
+  const a = msRand(20, 60), b = msRand(5, a - 8); return { q: `Tenía ${a} galletas y me comí ${b}. ¿Cuántas me quedan?`, r: a - b, op: `${a} − ${b}`, pista: `Empieza en ${b} y cuenta hasta llegar a ${a}.` };
+}
+function msJgMates(){
+  const RONDAS = 5; let n = 0, ok = 0;
+  msJgMarco('Galletas de mates');
+  const ronda = () => {
+    if (n >= RONDAS) return msJgFin(ok, RONDAS, 3, 'Galletas de mates');
+    const p = msPreguntaMates(); n++;
+    msJgProg(`Pregunta ${n} de ${RONDAS} · ✅ ${ok}`);
+    msJgDecir(p.q);
+    $('#ms-jg-zona').innerHTML = `<div class="ms-op">${p.op} = ?</div>
+      <div class="ms-ops">${msOpciones(p.r, p.grupos ? p.grupos[1] : 10).map(v => `<button class="ms-opt" data-v="${v}">${v}</button>`).join('')}</div>
+      <div class="ms-row"><button class="btn ghost" id="ms-oir">🔊 Leer</button><button class="btn ghost" id="ms-pista">💡 Pista</button></div>
+      <div id="ms-pista-box" class="ms-pista hidden"></div>`;
+    $('#ms-oir').onclick = () => msHablar(p.q);
+    $('#ms-pista').onclick = () => {
+      const bx = $('#ms-pista-box'); bx.classList.remove('hidden');
+      bx.innerHTML = p.grupos
+        ? `${p.grupos[0]} grupos de ${p.grupos[1]}:<div class="ms-grupos">${Array.from({ length: p.grupos[0] }, () => `<span>${'🍪'.repeat(p.grupos[1])}</span>`).join('')}</div>`
+        : esc(p.pista);
+    };
+    document.querySelectorAll('#ms-jg-zona [data-v]').forEach(b => b.onclick = () => {
+      const v = Number(b.dataset.v);
+      document.querySelectorAll('#ms-jg-zona [data-v]').forEach(x => { x.disabled = true; if (Number(x.dataset.v) === p.r) x.classList.add('bien'); });
+      if (v === p.r){ ok++; b.classList.add('bien'); msSon('ok'); msVib(20); msJgDecir(msAzar(['¡Ñam! Correcto 😋', '¡Exacto! 🍪', '¡Muy bien! Eres genial con los números ⭐'])); }
+      else { b.classList.add('mal'); msSon('mal'); msJgDecir(`Casi. ${p.op} = ${p.r}. ¡La próxima la sacas!`); }
+      msJgProg(`Pregunta ${n} de ${RONDAS} · ✅ ${ok}`);
+      msJgT(ronda, 1700);
+    });
+  };
+  ronda();
+}
+
+/* 2 · Escondite (vasos que se mueven despacio; sin afán al tocar) */
+function msJgEscondite(){
+  const d = msLeer();
+  const RONDAS = 3; let n = 0, ok = 0;
+  const tapa = msFrank() ? '📦' : '🎁';
+  const yo = (MS_ESPECIES[d.especie] || MS_ESPECIES.dragon).e;
+  const X = ['4%', '36%', '68%'];
+  msJgMarco('Escondite');
+  const ronda = () => {
+    if (n >= RONDAS) return msJgFin(ok, RONDAS, 2, 'Escondite');
+    n++;
+    msJgProg(`Ronda ${n} de ${RONDAS} · ✅ ${ok}`);
+    msJgDecir('Mírame bien: me voy a esconder aquí 👀');
+    let slots = [0, 1, 2];                 // slots[caja] = posición
+    const caja = msRand(0, 2);
+    const zona = $('#ms-jg-zona');
+    zona.innerHTML = `<div class="ms-esc">${[0, 1, 2].map(i => `<button class="ms-vaso" data-c="${i}" disabled style="left:${X[i]}">
+      <span class="ms-yo ${i === caja ? '' : 'hidden'}">${yo}</span><span class="ms-tapa arriba">${tapa}</span></button>`).join('')}</div>`;
+    const vasos = [...zona.querySelectorAll('.ms-vaso')];
+    const tapas = vasos.map(v => v.querySelector('.ms-tapa'));
+    msJgT(() => { tapas.forEach(t => t.classList.remove('arriba')); msJgDecir('¡Atento! Ahora me muevo... 🌀'); }, 1500);
+    const pasos = 2 + n * 2, vel = 750 - n * 80;
+    for (let k = 0; k < pasos; k++){
+      msJgT(() => {
+        const a = msRand(0, 2); let b = msRand(0, 1); if (b >= a) b++;
+        const ca = slots.indexOf(a), cb = slots.indexOf(b);
+        slots[ca] = b; slots[cb] = a;
+        vasos[ca].style.left = X[b]; vasos[cb].style.left = X[a];
+        msSon('tap');
+      }, 2200 + k * vel);
+    }
+    msJgT(() => {
+      msJgDecir('¿Dónde estoy? Toca la caja 🤔');
+      vasos.forEach(v => { v.disabled = false; v.onclick = () => {
+        vasos.forEach(x => { x.disabled = true; x.onclick = null; });
+        tapas.forEach(t => t.classList.add('arriba'));
+        if (Number(v.dataset.c) === caja){ ok++; msSon('ok'); msVib(25); msJgDecir('¡Me encontraste! 🎉'); }
+        else { msSon('mal'); msJgDecir('¡Jeje, estaba en otra! 😜'); }
+        msJgProg(`Ronda ${n} de ${RONDAS} · ✅ ${ok}`);
+        msJgT(ronda, 1900);
+      }; });
+    }, 2200 + pasos * vel + 300);
+  };
+  ronda();
+}
+
+/* 3 · English con tu compañero (escuchar y tocar el dibujo) */
+function msJgEnglish(){
+  const RONDAS = 5; let n = 0, ok = 0;
+  const lista = msMezcla(MS_WORDS[msTema()]);
+  msJgMarco('English con tu compañero');
+  const ronda = () => {
+    if (n >= RONDAS) return msJgFin(ok, RONDAS, 3, 'English');
+    const w = lista[n]; n++;
+    const otras = msMezcla(lista.filter(x => x[0] !== w[0])).slice(0, 2);
+    const ops = msMezcla([w].concat(otras));
+    msJgProg(`Palabra ${n} de ${RONDAS} · ✅ ${ok}`);
+    msJgDecir(`Escucha y toca el dibujo: "${w[0]}"`);
+    $('#ms-jg-zona').innerHTML = `<div class="ms-word">${esc(w[0])}</div>
+      <div class="ms-row" style="justify-content:center"><button class="btn ghost" id="ms-oir" style="flex:none">🔊 Escuchar</button></div>
+      <div class="ms-ops ms-ops-e">${ops.map(o => `<button class="ms-opt" data-w="${esc(o[0])}" aria-label="${esc(o[2])}">${o[1]}</button>`).join('')}</div>`;
+    const oir = () => msHablar(w[0], 'en-US', 0.75);
+    $('#ms-oir').onclick = oir; msJgT(oir, 300);
+    document.querySelectorAll('#ms-jg-zona [data-w]').forEach(b => b.onclick = () => {
+      document.querySelectorAll('#ms-jg-zona [data-w]').forEach(x => { x.disabled = true; if (x.dataset.w === w[0]) x.classList.add('bien'); });
+      if (b.dataset.w === w[0]){ ok++; b.classList.add('bien'); msSon('ok'); msVib(20); msJgDecir(`¡Yes! ${w[0]} = ${w[2]} ${w[1]}`); }
+      else { b.classList.add('mal'); msSon('mal'); msJgDecir(`Oops. ${w[0]} = ${w[2]} ${w[1]}`); }
+      msJgProg(`Palabra ${n} de ${RONDAS} · ✅ ${ok}`);
+      msJgT(ronda, 1900);
+    });
+  };
+  ronda();
+}
+
+/* ---------- refresco del estudio en la pantalla de inicio ---------- */
+(function(){
+  const base = renderMascotaEntry;
+  renderMascotaEntry = function(){
+    base();
+    try {
+      if (!state || !state.nino || (MS.estT && Date.now() - MS.estT < 60000)) return;
+      const antes = msXpEstudio();
+      msCargarEstudio().then(() => { if (msXpEstudio() !== antes) base(); });
+    } catch(e){}
+  };
+})();
+
+/* ---------- estilos v23 ---------- */
+function msCSSExtra(){
+  if (document.getElementById('ms-css2')) return;
+  const st = document.createElement('style'); st.id = 'ms-css2';
+  st.textContent = `
+  .ms-ring2{animation:ms-rot 9s linear infinite reverse;transform-box:fill-box;transform-origin:50% 50%}
+  .ms-deco{position:absolute;inset:0;pointer-events:none}
+  .ms-deco span{position:absolute;opacity:.75;filter:drop-shadow(0 2px 4px #0005)}
+  .ms-hab > *:not(.ms-deco){position:relative}
+  .ms-f-parque{background:linear-gradient(180deg,#7FD3FF55,#7FD3FF22 55%,#5CCB5F55 56%,#3E9E4166)!important}
+  .ms-f-playa{background:linear-gradient(180deg,#FFD37A55,#7FD3FF44 50%,#2EA7E055 58%,#F5D7A066 70%)!important}
+  .ms-f-espacio{background:radial-gradient(circle at 30% 20%,#6A4CFF55,transparent 45%),radial-gradient(circle at 80% 70%,#FF4FA344,transparent 45%),linear-gradient(180deg,#0B0830,#1B1150)!important}
+  .ms-f-castillo{background:linear-gradient(180deg,#FFB7E055,#C7B5FF44 60%,#9C7CDB55)!important}
+  .ms-f-neon{background:linear-gradient(180deg,#120A2A,#2A0E4A 60%,#FF2E9A44)!important}
+  .ms-f-cristal{background:radial-gradient(circle at 50% 80%,#8FE6FF55,transparent 60%),linear-gradient(180deg,#E8F7FF33,#B8FFE844)!important}
+  .ms-f-cosmos{background:linear-gradient(135deg,#FF6B6B44,#FFE27A44,#7CFF8A44,#22E4FF44,#B07CFF55)!important}
+  .ms-away{width:230px;height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  .ms-away-e{font-size:96px;line-height:1;animation:ms-bob 2.6s ease-in-out infinite}
+  .ms-away-b{font-size:40px;opacity:.85}
+  .ms-tesoro{width:230px;height:200px;display:flex;align-items:center;justify-content:center;font-size:120px;line-height:1;filter:drop-shadow(0 0 18px #FFE27A)}
+  .ms-card{display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:start;margin-top:12px;padding:12px;border-radius:14px;border:1px solid var(--line2);background:var(--panel)}
+  .ms-card.listo{border-color:var(--amber);box-shadow:0 0 0 1px #FFB02055 inset;background:radial-gradient(circle at 10% 30%,#FFB02022,transparent 60%),var(--panel)}
+  .ms-card.ok{opacity:.8}
+  .ms-card-e{font-size:36px;line-height:1;text-align:center}
+  .ms-card b{font-size:16px}
+  .ms-card p{margin:4px 0 0;color:var(--muted);font-size:15px;font-weight:500;line-height:1.4}
+  .ms-card p strong{color:var(--ink)}
+  .ms-card .btn{margin-top:10px;width:100%;min-height:52px}
+  .ms-dest{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .ms-part{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:15px;font-weight:600}
+  .ms-part b{font-size:20px}
+  .ms-part small{flex-basis:100%;color:var(--muted);font-size:13px;font-weight:500}
+  .ms-juegos{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px}
+  .ms-jg{display:grid;grid-template-columns:52px 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;min-height:72px;padding:10px 12px;
+    border-radius:14px;border:1px solid var(--line2);background:var(--panel2);color:var(--ink)}
+  .ms-jg span{grid-row:1/3;font-size:36px;line-height:1;text-align:center}
+  .ms-jg b{font-size:16px}
+  .ms-jg small{color:var(--muted);font-size:13px;font-weight:500}
+  .ms-jg:active{transform:scale(.98)}
+  .ms-tes{grid-template-columns:repeat(4,1fr)}
+  .ms-tes .ms-item{min-height:68px;font-size:11px}
+  .ms-tes .ms-item .ic{font-size:24px}
+  .ms-req{display:block;font-size:10px;color:var(--muted);font-weight:500}
+  .ms-nota{color:var(--muted);font-weight:500;margin:10px 4px;line-height:1.4;text-align:center}
+  .ms-jg-top{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;margin-bottom:12px}
+  .ms-jg-top b{display:block;font-size:18px}
+  .ms-jg-top small{font-family:var(--m);font-size:12px;color:var(--muted)}
+  .ms-jg-bub{display:block;max-width:none;text-align:center;font-size:17px;min-height:48px}
+  .ms-op{text-align:center;font-family:var(--m);font-size:34px;font-weight:700;margin:22px 0 12px}
+  .ms-ops{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .ms-opt{min-height:84px;border-radius:16px;border:2px solid var(--line2);background:var(--panel2);color:var(--ink);font-size:30px;font-weight:700}
+  .ms-ops-e .ms-opt{font-size:52px;min-height:104px}
+  .ms-opt.bien{border-color:var(--lime);background:#B8FF3D22}
+  .ms-opt.mal{border-color:#FF5A5A;background:#FF5A5A22}
+  .ms-pista{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--panel2);border:1px dashed var(--line2);font-weight:600;line-height:1.4;text-align:center}
+  .ms-grupos{display:flex;flex-direction:column;gap:4px;margin-top:6px;font-size:18px;letter-spacing:2px}
+  .ms-word{text-align:center;font-size:40px;font-weight:700;margin:18px 0 6px;letter-spacing:.02em}
+  .ms-esc{position:relative;height:170px;margin-top:20px}
+  .ms-vaso{position:absolute;top:0;width:28%;height:160px;border:0;background:none;padding:0;transition:left .5s ease-in-out;display:flex;align-items:flex-end;justify-content:center}
+  .ms-vaso:not([disabled]){cursor:pointer}
+  .ms-vaso:not([disabled]) .ms-tapa{animation:ms-tw 1.4s ease-in-out infinite}
+  .ms-yo{position:absolute;bottom:8px;font-size:52px}
+  .ms-tapa{position:relative;z-index:1;font-size:84px;line-height:1;transition:transform .45s;filter:drop-shadow(0 4px 6px #0006)}
+  .ms-tapa.arriba{transform:translateY(-78px)}
+  .ms-fin{text-align:center;margin-top:16px}
+  .ms-fin-e{font-size:80px;line-height:1}
+  @media (prefers-reduced-motion:reduce){.ms-ring2,.ms-away-e{animation:none !important}}
+  `;
+  document.head.appendChild(st);
 }

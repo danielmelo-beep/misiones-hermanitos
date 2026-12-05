@@ -68,3 +68,11 @@ Los niños entran sin contraseña, por eso la base solo les permite leer datos, 
 
 ## v20 · Cápsula del tiempo (cumpleaños de Frank)
 - `capsula.js`: Frank sella una carta, predicción, foto y sus números del año; se guarda en `estado_app` (`capsula_cumple`) y solo se abre el 6-nov-2033. Daniel graba un mensaje de voz en el panel (`capsula_voz`, bucket `pruebas/capsula/`) que queda dentro. Probar: `?cumple=1` y `?capsula=abrir`.
+
+## v23 · Compañero con más cosas que hacer (`mascota.js`)
+- **Estudiar lo alimenta**: cada clase, repaso, reto, lección o video de hoy (filas de `progreso_estudio`, menos `animo:`, `juego:`, `noche:plan`, `noche:maleta`) suma +10 XP de crecimiento (máx. 3 al día) y +2 partidas de juegos con él.
+- **Deseo del día**: el compañero pide una misión concreta (cambia cada día). Si la hacen: +25 XP y +1 partida.
+- **3 juegos sin afán y con botones grandes**: Galletas de mates (×, +, − de tercero con pista de grupos), Escondite (encontrarlo entre 3 cajas) y English (escuchar la palabra y tocar el dibujo). Ganar da +10 XP (máx. 30 al día por juegos). 1 partida gratis al día.
+- **Expedición diaria**: con 2 misiones hechas, el compañero viaja 1 hora y vuelve con un **tesoro** (12 por niño, temas de Frank y de Valentina).
+- **Casita**: 8 fondos que se abren creciendo (y con 4 y 8 tesoros). Etapa nueva **Mítico** (3.500 XP).
+- Constantes al inicio del bloque v23 en `mascota.js`. Todo vive en `mascota_<id>` (se copia a `estado_app`); no hay tablas nuevas. Prueba: `node pruebas/mascota.js`.
