@@ -454,6 +454,14 @@ async function subirPrueba(file, path){
   }
   throw ultimo || new Error('subida');
 }
+/* Fotos de prueba de las misiones (y de la rutina de noche): los niños toman la foto igual,
+   pero NO se sube a Supabase para no gastar cuota. Para volver a subirlas, poner true. */
+const SUBIR_FOTOS_MISIONES = false;
+async function guardarPruebaMision(file, path){
+  if (SUBIR_FOTOS_MISIONES) return subirPrueba(file, path);
+  await new Promise(r => setTimeout(r, 900 + Math.random() * 700));   // pausa corta, como si subiera
+  return null;
+}
 function vibrar(p){ try{ if (navigator.vibrate) navigator.vibrate(p); }catch(e){} }
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
@@ -766,7 +774,7 @@ $('#photo').addEventListener('change', async (ev) => {
   try{
     toast('Subiendo tu prueba... 📸');
     const path = `${n.id}/${hoy()}/${misionId}-${Date.now()}.jpg`;
-    const url = await subirPrueba(file, path);
+    const url = await guardarPruebaMision(file, path);
     await registrar(m, url);
   } catch(e){
     console.error(e); toast('No se pudo subir la foto. Intenta otra vez.', true);

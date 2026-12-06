@@ -393,7 +393,7 @@ function nRevision(d){
 async function nSubirFoto(file, tipo){
   const n = state.nino;
   const path = `${n.id}/${hoy()}/noche-${tipo}-${Date.now()}.jpg`;
-  return subirPrueba(file, path);
+  return guardarPruebaMision(file, path);
 }
 
 async function nSubirTareas(ev, d){
