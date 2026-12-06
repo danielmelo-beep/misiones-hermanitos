@@ -324,7 +324,7 @@ function blobDeCanvas(canvas){
 }
 async function arteSubir(blob, tipo, puntaje, total){
   const path = `${state.nino.id}/${hoy()}/arte-${tipo}-${Date.now()}.jpg`;
-  const { error } = await sb.storage.from('pruebas').upload(path, blob, { contentType: 'image/jpeg' });
+  const { error } = await sb.storage.from('pruebas').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
   if (error) throw error;
   const { data: pub } = sb.storage.from('pruebas').getPublicUrl(path);
   const url = pub.publicUrl;
@@ -441,7 +441,7 @@ function arteGaleria(){
   profeContexto({ titulo: 'Mi galería', explica: 'Aquí están todos los dibujos que guardaste. Toca uno para verlo grande.', voz: 'Aquí están todos los dibujos que guardaste.', pistas: [] });
   $('#arte-body').innerHTML = `
     <div class="section-h" style="--c:var(--pink)">// Mi galería</div>
-    ${g.length ? `<div class="art-gal">${g.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${esc(x.url)}" alt="Dibujo" loading="lazy" />${esc(x.fecha)}</a>`).join('')}</div>`
+    ${g.length ? `<div class="art-gal">${g.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${esc(x.url)}" alt="Dibujo" loading="lazy" decoding="async" />${esc(x.fecha)}</a>`).join('')}</div>`
       : '<div class="panel-card" style="text-align:center"><div style="font-size:44px">🖼️</div><p style="font-weight:600;color:var(--muted);margin-top:8px">Todavía no tienes dibujos guardados. ¡Colorea uno y toca Guardar!</p></div>'}
     <div style="text-align:center;margin-top:18px"><button class="btn ghost" id="ag-back">← Taller</button></div>`;
   $('#ag-back').onclick = arteMenu;
@@ -454,7 +454,7 @@ async function renderPanelArte(){
     if (error) throw error;
     const fotos = (data || []).filter(r => r.evidencia_url);
     return `<div class="panel-card"><div class="section-h" style="--c:var(--pink);margin-top:0">// Taller de arte de Valentina</div>
-      ${fotos.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">${fotos.map(f => `<a href="${esc(f.evidencia_url)}" target="_blank" rel="noopener"><img src="${esc(f.evidencia_url)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;border:1px solid var(--line2);background:#fff"/><div style="font-size:12px;color:var(--muted)">${esc(f.fecha)} · ${esc(String(f.leccion).slice(5))}</div></a>`).join('')}</div>`
+      ${fotos.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">${fotos.map(f => `<a href="${esc(f.evidencia_url)}" target="_blank" rel="noopener"><img src="${esc(f.evidencia_url)}" alt="" loading="lazy" decoding="async" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;border:1px solid var(--line2);background:#fff"/><div style="font-size:12px;color:var(--muted)">${esc(f.fecha)} · ${esc(String(f.leccion).slice(5))}</div></a>`).join('')}</div>`
         : '<p style="color:var(--muted)">Todavía no hay dibujos guardados</p>'}</div>`;
   } catch(e){ console.error(e); return ''; }
 }

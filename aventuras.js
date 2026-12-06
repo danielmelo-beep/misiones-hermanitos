@@ -384,7 +384,7 @@ function avReto(){
   const e = AV.entrega, ops = avOpcionesReto(), vale = avEsVale();
   const prev = AV.entregas.filter(x => x !== e && x.foto_url).slice(0, 6);
   const galeria = prev.length ? `<div class="av-card"><div class="section-h" style="--c:var(--violet);margin-top:0">// Tus retos anteriores</div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${prev.map(x => `<a href="${esc(x.foto_url)}" target="_blank" rel="noopener"><img src="${esc(x.foto_url)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px"><div style="font-size:12px;font-weight:600;color:var(--muted)">${x.estrellas ? '⭐'.repeat(x.estrellas) : '⏳'}</div></a>`).join('')}</div></div>` : '';
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${prev.map(x => `<a href="${esc(x.foto_url)}" target="_blank" rel="noopener"><img src="${esc(x.foto_url)}" alt="" loading="lazy" decoding="async" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px"><div style="font-size:12px;font-weight:600;color:var(--muted)">${x.estrellas ? '⭐'.repeat(x.estrellas) : '⏳'}</div></a>`).join('')}</div></div>` : '';
   if (e && e.estrellas){
     $('#aventuras-body').innerHTML = `
       <div class="av-card" style="text-align:center">
@@ -605,7 +605,7 @@ async function renderPanelAventuras(){
       const n = state.ninos.find(y => y.id === x.nino_id);
       return `<div style="padding:10px 0;border-top:1px solid var(--line)">
         <div style="font-weight:700">${esc(n?.avatar || '')} ${esc(n?.nombre || '')} · ${esc(x.titulo || '')} <span style="color:var(--dim);font-family:var(--m);font-size:11px">semana ${esc(x.semana)}</span></div>
-        ${x.foto_url ? `<a href="${esc(x.foto_url)}" target="_blank" rel="noopener"><img src="${esc(x.foto_url)}" alt="" style="width:100%;max-height:260px;object-fit:contain;border-radius:8px;margin-top:6px;background:#000"></a>` : ''}
+        ${x.foto_url ? `<a href="${esc(x.foto_url)}" target="_blank" rel="noopener"><img src="${esc(x.foto_url)}" alt="" loading="lazy" decoding="async" style="width:100%;max-height:260px;object-fit:contain;border-radius:8px;margin-top:6px;background:#000"></a>` : ''}
         ${x.nota ? `<div style="font-size:14px;font-weight:500;margin-top:4px">💬 ${esc(x.nota)}</div>` : ''}
         ${x.estrellas ? `<div style="margin-top:6px;font-weight:700">${'⭐'.repeat(x.estrellas)} ${x.comentario ? '· ' + esc(x.comentario) : ''}</div>`
           : `<input class="input av-in" data-rt-c="${x.id}" style="padding:10px;margin-top:6px" maxlength="200" placeholder="Comentario para ${esc(n?.nombre || '')} (opcional)">

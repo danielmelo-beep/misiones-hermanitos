@@ -430,9 +430,7 @@ function rPregunta(){
       try {
         toast('Subiendo tu dibujo... 📸');
         const path = `${state.nino.id}/${hoy()}/reto-dibujo-${Date.now()}.jpg`;
-        const { error } = await sb.storage.from('pruebas').upload(path, f, { contentType: f.type || 'image/jpeg' });
-        if (error) throw error;
-        R.foto = sb.storage.from('pruebas').getPublicUrl(path).data.publicUrl;
+        R.foto = await subirPrueba(f, path);
         $('#r-fotoinfo').textContent = '✅ Foto guardada';
       } catch(e){ console.error(e); toast('No se pudo subir la foto. Puedes seguir sin ella.', true); }
     };

@@ -321,7 +321,7 @@ async function renderPanelCapsula(){
     try {
       const ext = (f.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'mp3';
       const path = `capsula/${nino.id}-cancion-${Date.now()}.${ext}`;
-      const { error } = await sb.storage.from('pruebas').upload(path, f, { contentType: f.type || 'audio/mpeg' });
+      const { error } = await sb.storage.from('pruebas').upload(path, f, { contentType: f.type || 'audio/mpeg', cacheControl: '31536000' });
       if (error) throw error;
       const url = sb.storage.from('pruebas').getPublicUrl(path).data.publicUrl;
       const r = await sb.from('estado_app').upsert({ nino_id: nino.id, clave: CAPS.claveCancion, valor: JSON.stringify({ url, subida: hoy() }), updated_at: new Date().toISOString() }, { onConflict: 'nino_id,clave' });
@@ -336,7 +336,7 @@ async function renderPanelCapsula(){
     try {
       const ext = /mp4/.test(CAPSP.mime) ? 'm4a' : /ogg/.test(CAPSP.mime) ? 'ogg' : 'webm';
       const path = `capsula/${nino.id}-voz-${Date.now()}.${ext}`;
-      const { error } = await sb.storage.from('pruebas').upload(path, CAPSP.blob, { contentType: CAPSP.mime });
+      const { error } = await sb.storage.from('pruebas').upload(path, CAPSP.blob, { contentType: CAPSP.mime, cacheControl: '31536000' });
       if (error) throw error;
       const url = sb.storage.from('pruebas').getPublicUrl(path).data.publicUrl;
       const r = await sb.from('estado_app').upsert({ nino_id: nino.id, clave: CAPS.claveVoz, valor: JSON.stringify({ url, mime: CAPSP.mime, grabado: hoy() }), updated_at: new Date().toISOString() }, { onConflict: 'nino_id,clave' });
