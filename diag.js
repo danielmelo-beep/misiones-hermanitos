@@ -7,7 +7,7 @@
    No manda nombres, fotos ni textos de los niños: solo errores y qué se tocó.
    Se carga antes que los demás módulos; usa SUPABASE_URL y SUPABASE_ANON_KEY de index.html.
    ============================================================ */
-const DIAG = { migas: [], enviados: 0, MAX: 25, sesion: Math.random().toString(36).slice(2, 8), v: 'v26' };
+const DIAG = { migas: [], enviados: 0, MAX: 25, sesion: Math.random().toString(36).slice(2, 8), v: 'v27', base: new Set(Object.keys(window)) };
 
 function diagMiga(txt){
   DIAG.migas.push(Math.round(performance.now() / 100) / 10 + 's ' + String(txt).slice(0, 80));
@@ -67,10 +67,10 @@ document.addEventListener('pointercancel', () => { DIAG.esperaClick = null; }, t
    no contesta en 6 s (se congeló), el propio Worker manda el aviso con las últimas migas. */
 (function(){
   try {
-    const src = `let ult=Date.now(),migas=[],url='',key='',avisado=0,vis=1;
-      onmessage=(e)=>{const d=e.data; if(d.t==='pong') ult=Date.now(); if(d.t==='migas') migas=d.m; if(d.t==='cfg'){url=d.url;key=d.key;} if(d.t==='vis'){vis=d.v; ult=Date.now();}};
+    const src = `let ult=Date.now(),migas=[],url='',key='',avisado=0,vis=1,traza=[];
+      onmessage=(e)=>{const d=e.data; if(d.t==='pong') ult=Date.now(); if(d.t==='migas') migas=d.m; if(d.t==='cfg'){url=d.url;key=d.key;} if(d.t==='vis'){vis=d.v; ult=Date.now();} if(d.t==='f'){traza.push(d.f); if(traza.length>40) traza.shift();}};
       setInterval(()=>{ postMessage('ping'); const q=Date.now()-ult;
-        if(vis && q>6000 && avisado<3 && url){ avisado++; fetch(url+encodeURIComponent('congelada|'+JSON.stringify({seg:Math.round(q/1000),migas})).slice(0,1800),{headers:{apikey:key},cache:'no-store'}).catch(()=>{}); ult=Date.now(); }
+        if(vis && q>6000 && avisado<3 && url){ avisado++; fetch(url+encodeURIComponent('congelada|'+JSON.stringify({seg:Math.round(q/1000),migas,traza:traza.slice(-30)})).slice(0,1800),{headers:{apikey:key},cache:'no-store'}).catch(()=>{}); ult=Date.now(); }
       },1000);`;
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     DIAG.w = w;
@@ -86,3 +86,22 @@ window.addEventListener('load', () => setTimeout(() => {
   let ls = 0, lsn = 0; try { lsn = localStorage.length; for (let i = 0; i < lsn; i++){ const k = localStorage.key(i); ls += k.length + (localStorage.getItem(k) || '').length; } } catch(e){}
   diagEnviar('inicio', { tz: Intl.DateTimeFormat().resolvedOptions().timeZone, hora: new Date().toString().slice(0, 24), pant: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, ls: lsn + '/' + Math.round(ls / 1024) + 'KB', sw: navigator.serviceWorker && navigator.serviceWorker.controller ? 1 : 0, sbjs: (window.supabase && 1) || 0 });
 }, 4000));
+
+/* Rastro de funciones: durante 40 s después de cargar, cada vez que se entra a una función
+   global de la app (distinta a la anterior) se le avisa al vigía. Si la página se congela,
+   el aviso "congelada" trae las últimas funciones que corrieron: ahí está el culpable. */
+window.addEventListener('load', () => {
+  if (!DIAG.w) return;
+  const w = DIAG.w, salta = new Set(['esc', '$', 'hoy', 'lsGet', 'lsSet', 'diagMiga', 'diagDesc', 'diagUrl', 'diagEnviar', 'fechaLocal', 'sonido', 'vibrar']);
+  let ult = '', activo = true, n = 0;
+  setTimeout(() => { activo = false; }, 40000);
+  for (const k of Object.keys(window)){
+    if (DIAG.base.has(k) || salta.has(k)) continue;
+    const f = window[k];
+    if (typeof f !== 'function' || f.prototype && Object.getOwnPropertyNames(f.prototype).length > 1) continue;
+    try {
+      const envuelta = function(...a){ if (activo && k !== ult){ ult = k; if (++n < 200000) try { w.postMessage({ t: 'f', f: k }); } catch(e){} } return f.apply(this, a); };
+      window[k] = envuelta;
+    } catch(e){}
+  }
+});
