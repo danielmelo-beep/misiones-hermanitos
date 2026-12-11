@@ -7,7 +7,7 @@
    No manda nombres, fotos ni textos de los niños: solo errores y qué se tocó.
    Se carga antes que los demás módulos; usa SUPABASE_URL y SUPABASE_ANON_KEY de index.html.
    ============================================================ */
-const DIAG = { migas: [], enviados: 0, MAX: 25, sesion: Math.random().toString(36).slice(2, 8), v: 'v27', base: new Set(Object.keys(window)) };
+const DIAG = { migas: [], enviados: 0, MAX: 25, sesion: Math.random().toString(36).slice(2, 8), v: 'v28', base: new Set(Object.keys(window)) };
 
 function diagMiga(txt){
   DIAG.migas.push(Math.round(performance.now() / 100) / 10 + 's ' + String(txt).slice(0, 80));

@@ -254,8 +254,16 @@ function rUnica(cat, rr, niv){
    PAQUETES SEMANALES (Supabase · tabla contenido)
    ============================================================ */
 const RP = { lista: null, hechos: new Set(), cargando: false };
-async function rCargarPacks(forzar){
-  if (!state.nino || (RP.lista && !forzar) || RP.cargando) return;
+/* v28: si ya hay una carga en curso se devuelve esa misma promesa. Antes devolvía al instante sin
+   lista, renderRetoEntry volvía a llamar y quedaba un ciclo de microtareas que congelaba la app
+   en los celulares lentos (la red nunca alcanzaba a responder). */
+function rCargarPacks(forzar){
+  if (!state.nino || (RP.lista && !forzar)) return Promise.resolve();
+  if (RP.cargando && RP.promesa) return RP.promesa;
+  RP.promesa = rCargarPacksYa().finally(() => { RP.promesa = null; });
+  return RP.promesa;
+}
+async function rCargarPacksYa(){
   RP.cargando = true;
   try {
     const [c, p] = await Promise.all([
@@ -296,7 +304,7 @@ function renderRetoEntry(){
       </div>
     </div>`;
   $('#reto-open').onclick = () => openReto();
-  if (!RP.lista) rCargarPacks().then(() => { if (state.nino && !$('#v-play').classList.contains('hidden')) renderRetoEntry(); });
+  if (!RP.lista && !RP.cargando) rCargarPacks().then(() => { if (RP.lista && state.nino && !$('#v-play').classList.contains('hidden')) renderRetoEntry(); });
 }
 
 function retoInterceptar(m){

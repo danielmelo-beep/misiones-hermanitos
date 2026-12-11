@@ -1,5 +1,5 @@
 // Service worker: permite abrir la app aunque no haya internet y se actualiza al conectarse.
-const CACHE = 'misiones-v27';
+const CACHE = 'misiones-v28';
 const FOTOS = 'misiones-fotos-v1';   // fotos y audios de Supabase: se descargan una sola vez
 const FOTOS_MAX = 200;
 const ASSETS = [
